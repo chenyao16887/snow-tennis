@@ -671,7 +671,9 @@ for(const box of document.querySelectorAll('.opts')){
   for(const b of box.children)b.onclick=()=>{store[b.dataset.k]=store[b.dataset.k]===false;save();opts()};
 }
 opts();
-function menu(){ump.hush();g.mode='menu';$('call').className='';foes();show('menu');begin(pick,true)}
+function menu(){
+  const logo=document.querySelector('.logo');if(logo){if(logo.parentNode!==$('title'))$('title').append(logo);logo.classList.remove('run');void logo.getBoundingClientRect();logo.classList.add('run')} // from the loading screen to the menu, ball bouncing in
+  ump.hush();g.mode='menu';$('call').className='';foes();show('menu');begin(pick,true)}
 function play(saved){snd.on();if(document.activeElement)document.activeElement.blur();g.mode='play';g.first=true;acc=0;show();begin(pick,false,saved);if(!saved)call('开始',`${g.F.name}，先赢 ${g.F.need} 局`,1.4)}
 function pause(){if(g.mode==='play'){ump.hush();g.mode='pause';hud();show('rest');$('resume').focus()}}
 function resume(){g.mode='play';hud();show();document.activeElement&&document.activeElement.blur()}
