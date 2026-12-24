@@ -517,6 +517,32 @@ const SYN={
   room(sr){ // open air ringed by houses and snow: a few soft echoes and a short dark tail
     const o=new Float32Array(sr*.75|0);let x=0;for(let i=0;i<o.length;i++){const t=i/sr,a=1-Math.exp(-6.283*(2600*Math.exp(-t*4)+350)/sr);x+=a*(Math.random()*2-1-x);o[i]=x*.32*Math.exp(-t/.16)*Math.min(1,t/.02)}for(const[t,a]of[[.031,.5],[.047,.34],[.073,.26],[.112,.15]]){const n=t*sr|0;for(let k=0;k<26;k++)o[n+k]+=a*Math.exp(-k/7)*(k%2?.6:1)*.5}let e=0;for(const v of o)e+=v*v;e=1/Math.sqrt(e);for(let i=0;i<o.length;i++)o[i]*=e;return o}
 };
+/* Background music, written for this game: a slow waltz of 32 bars for music box, soft harp and a quiet pad. It has no drums and
+   little above 2 kHz, so that the ball stays on top. Bars are [bass, chord tones...]; the tune is [bar, beat, note], as MIDI numbers. */
+const SONG={bpm:84,
+  bars:[[38,57,61,64],[35,57,62,66],[43,59,62,66],[33,55,59,62],[42,57,61,64],[35,54,57,61],[40,55,59,62],[33,55,57,62],[38,57,61,66],[42,57,61,64],[43,59,62,69],[43,58,62,64],[42,57,62,66],[35,57,62,66],[40,55,59,66],[33,55,59,61],
+    [38,54,57,64],[47,54,57,62],[43,59,62,66],[45,55,59,64],[42,57,61,64],[35,54,57,61],[40,55,59,62],[33,55,57,62],[38,57,61,64],[42,57,61,64],[43,59,62,66],[43,58,62,64],[42,57,62,66],[35,57,61,66],[40,55,59,62],[33,55,57,61]],
+  tune:[[0,0,81],[0,2,78],[1,1,76],[2,0,74],[2,1.5,83],[3,.5,81],[4,0,85],[4,1,81],[4,2,76],[5,1,78],[6,0,79],[6,2,83],[7,.5,76],[8,0,78],[8,.5,81],[8,1.5,88],[9,1,85],[10,0,83],[10,2,86],[11,.5,82],[11,2,79],[12,0,81],[13,1,86],[13,2,83],[14,0,83],[14,1.5,79],[15,0,76],
+    [16,1,78],[17,2,74],[18,0,79],[18,1,81],[18,2,86],[19,.5,85],[20,0,88],[20,1.5,85],[21,0,83],[22,2,79],[23,0,81],[23,1,83],[24,0,78],[24,1,74],[24,2,81],[25,1,76],[26,0,86],[26,1,83],[26,2,78],[27,.5,79],[27,2,82],[28,0,81],[29,1,78],[29,2,83],[30,0,79],[30,1.5,76],[31,0,81]]};
+const Hz=n=>440*Math.pow(2,(n-69)/12);
+/* returns small jobs that fill two channels; notes that ring past the end wrap round to the start, so the loop has no seam */
+function songJobs(sr,done){
+  const beat=60/SONG.bpm,N=Math.round(SONG.bars.length*3*beat*sr),L=new Float32Array(N),R=new Float32Array(N),jobs=[];
+  const ring=(t,f,amp,tau,pan,soft)=>{ // one decaying partial, by recurrence: cheap enough for a phone
+    if(f>sr*.45)return;const w=6.28318*f/sr,d=Math.exp(-1/(tau*sr)),a=2*Math.cos(w)*d,b=-d*d,n=Math.min(N,tau*6*sr|0),r=soft*sr,l=amp*Math.cos((pan+1)*.7854),k=amp*Math.sin((pan+1)*.7854);let y1=0,y2=-Math.sin(w)/d,i=(Math.round(t*sr)%N+N)%N;
+    for(let j=0;j<n;j++){const y=a*y1+b*y2;y2=y1;y1=y;const e=j<r?y*j/r:y;L[i]+=e*l;R[i]+=e*k;if(++i===N)i=0}};
+  const box=(t,n,v,pan)=>{const f=Hz(n);ring(t,f,v,1.15,pan,.006);ring(t,f*2.003,v*.2,.5,pan,.004);ring(t,f*3.98,v*.07,.18,pan,.003)};
+  const harp=(t,n,v,pan)=>{const f=Hz(n);ring(t,f,v,.95,pan,.012);ring(t,f*2.001,v*.22,.45,pan,.01);ring(t,f*3.003,v*.06,.22,pan,.008)};
+  const pad=(t,len,n,v,pan)=>{const f=Hz(n),n0=Math.round(t*sr),A=1.3*sr,Z=1.7*sr,M=(len*sr|0)+Z|0;for(const[det,p]of[[-.0016,pan-.35],[.0019,pan+.35]]){const w=6.28318*f*(1+det)/sr,c=2*Math.cos(w);let y1=0,y2=-Math.sin(w);const l=v*Math.cos((p+1)*.7854),r=v*Math.sin((p+1)*.7854);let i=(n0%N+N)%N;for(let j=0;j<M;j++){const y=c*y1-y2;y2=y1;y1=y;const e=j<A?.5-.5*Math.cos(j/A*3.14159):j>M-Z?.5+.5*Math.cos((j-M+Z)/Z*3.14159):1;L[i]+=y*l*e;R[i]+=y*r*e;if(++i===N)i=0}}};
+  let s=7;const rand=()=>(s=(s*16807)%2147483647)/2147483647,at=(bar,b)=>(bar*3+b)*beat+(rand()-.5)*.018; // hands are never exact, but the same each time
+  SONG.bars.forEach((c,b)=>{jobs.push(()=>{harp(at(b,0),c[0]+(c[0]<36?12:0),.15,-.15);[[1,1],[1.5,2],[2,3],[2.5,2]].forEach(([p,i])=>{if(p!==2.5||b%2)harp(at(b,p),c[i],.062+rand()*.02,-.3+i*.2)})});for(const n of c.slice(1))jobs.push(()=>pad(b*3*beat-.5,3*beat,n,.02,(n%3-1)*.4))});
+  for(let k=0;k<SONG.tune.length;k+=3)jobs.push(()=>{for(const[b,p,n]of SONG.tune.slice(k,k+3))box(at(b,p),n,.1+rand()*.035,.12+(n-80)*.03)});
+  // a wide, dark room: four feedback echoes a side, warmed up on the last seconds so that the tail also runs across the seam
+  const D=[.0437,.0511,.0593,.0677],mk=k=>D.map(d=>({b:new Float32Array((d*k*sr)|0),i:0,lp:0})),cL=mk(1),cR=mk(1.07),wet=(cs,x)=>{let o=0;for(const c of cs){const y=c.b[c.i];c.lp+=(y-c.lp)*.34;c.b[c.i]=x+c.lp*.8;if(++c.i===c.b.length)c.i=0;o+=y}return o*.11};
+  const oL=new Float32Array(N),oR=new Float32Array(N),W=Math.round(3*sr),B=Math.round(sr*.8);for(let p=-W;p<N;p+=B)jobs.push(()=>{for(let i=p;i<Math.min(N,p+B);i++){const j=i<0?i+N:i,x=(L[j]+R[j])*.5,a=wet(cL,x),b=wet(cR,x);if(i>=0){oL[j]=L[j]+a;oR[j]=R[j]+b}}});
+  jobs.push(()=>{let m=0;for(let i=0;i<N;i++)m=Math.max(m,Math.abs(oL[i]),Math.abs(oR[i]));for(let i=0;i<N;i++){oL[i]*=.9/m;oR[i]*=.9/m}done(oL,oR)});
+  return jobs;
+}
 /* Recordings, all released as CC0 (public domain): racket hits cut from Freesound 439340 and 439338, bounces from BigSoundBank 0584,
    the sigh and the cheer from Freesound 763880 and 763829, the applause from BigSoundBank 3522.
    Each entry is [start, length] in seconds inside ball.wav or crowd.wav. If a file does not load, the computed sounds above take over. */
@@ -537,7 +563,7 @@ const ump={
   voices(){if(this.pair||!this.syn)return;const v=this.syn.getVoices().filter(v=>/^en/i.test(v.lang)&&v.localService!==false&&!/novelty|whisper|bells|organ|bubbles|jester|zarvox|trinoids|bad news|good news|cellos|boing|wobble|superstar|albert|fred|junior|ralph|kathy|eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley/i.test(v.name));if(!v.length)return;
     const rank=x=>(/en-GB/i.test(x.lang)?2:/en-(AU|IE)/i.test(x.lang)?1:0)+(/daniel|serena|enhanced|premium|natural/i.test(x.name)?2:0),s=[...v].sort((a,b)=>rank(b)-rank(a));this.pair=[s[0],s.find(x=>x.name!==s[0].name)||s[0]]},
   wake(){if(!this.syn||this.ready)return;this.ready=true;this.voices();if(!this.pair)this.syn.addEventListener&&this.syn.addEventListener('voiceschanged',()=>this.voices());try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;this.syn.speak(u)}catch(e){}},
-  say(text,shout){if(!this.syn||g.demo||store.mute||store.voice===false)return;this.voices();if(!this.pair)return;try{const u=new SpeechSynthesisUtterance(text);u.voice=this.pair[shout?1:0];u.lang=u.voice.lang;u.rate=shout?1.25:1;u.pitch=shout?1.25:.95;u.volume=shout?1:.85;this.syn.cancel();this.syn.speak(u)}catch(e){}},
+  say(text,shout){if(!this.syn||g.demo||store.mute||store.voice===false)return;this.voices();if(!this.pair)return;try{const u=new SpeechSynthesisUtterance(text);u.voice=this.pair[shout?1:0];u.lang=u.voice.lang;u.rate=shout?1.25:1;u.pitch=shout?1.25:.95;u.volume=shout?1:.85;this.syn.cancel();this.syn.speak(u);snd.duck(.3,.5+text.length*.075)}catch(e){}},
   score(text,wait){clearTimeout(this.timer);this.timer=setTimeout(()=>{if(g.mode==='play'||g.mode==='replay'||g.mode==='over')this.say(text)},wait*1000)},
   hush(){clearTimeout(this.timer);if(this.syn)this.syn.cancel()}
 };
@@ -548,8 +574,14 @@ function scoreCall(server){
 function gamesCall(){
   if(g.ended!==undefined)return g.F.id==='quick'?'Game, and match.':'Game, set and match.';const N=['love','one','two','three','four','five','six'],a=Math.max(...g.games),b=Math.min(...g.games);
   return'Game. '+(g.tb?N[a]+' all. Tiebreak.':a===b?N[a]+(a>1?' games all.':' game all.'):`${N[a]} game${a>1?'s':''} to ${N[b]}.`)}
+const MUSIC=.12; // the music's level at its loudest; a full hit peaks near .5
 const snd={
   out:null,wet:null,bank:{},real:{},last:{},
+  tune:null,low:0,lowBy:1,want:-1, // the music: its volume knob, and until when (and how far) it steps back for something else
+  duck(to,secs){if(!ac)return;const t=ac.currentTime+secs;if(ac.currentTime>=this.low||to<=this.lowBy)this.lowBy=to;if(t>this.low)this.low=t},
+  mix(){ // called every frame: quieter in rallies and pauses, quieter still under a hit, a call or the crowd
+    if(!ac||!this.tune)return;const t=ac.currentTime,base=store.mute||store.music===false?0:g.mode==='play'&&!g.demo?g.phase==='rally'?.6:.8:g.mode==='replay'?.5:g.mode==='pause'?.45:1,v=base*(t<this.low?this.lowBy:1);
+    if(v!==this.want){this.tune.gain.setTargetAtTime(v*MUSIC,t,v<this.want?.05:.7);this.want=v}},
   load(){if(ac)for(const k in tape)if(tape[k]){const b=tape[k];tape[k]=null;ac.decodeAudioData(b).then(d=>this.real[k]=d).catch(()=>{})}},
   /* a take of this kind, never the same one twice running */
   take(k){if(!this.real.ball)return null;const l=TAKES.ball[k];let i=Math.random()*l.length|0;if(i===this.last[k])i=(i+1)%l.length;this.last[k]=i;return{buf:this.real.ball,off:l[i][0],dur:l[i][1]}},
@@ -565,6 +597,7 @@ const snd={
   warm(){const sr=ac.sampleRate,jobs=[];for(const k of['drive','slice','volley','smash'])for(const p of[0,1/3,2/3,1])jobs.push(()=>this.get('h'+k+p.toFixed(2)+1,()=>SYN.hit(sr,p,1,k)));for(const v of[0,1])jobs.push(()=>this.get('b'+v+0,()=>SYN.bounce(sr,v,0)));const group=(key,make,n,rate)=>{const ch=[null,null];for(const c of[0,1])for(let left=n;left>0;left-=4){const k=Math.min(4,left);jobs.push(()=>{const a=make(k);if(!ch[c])ch[c]=a;else for(let i=0;i<a.length;i++)ch[c][i]+=a[i]})}
       jobs.push(()=>{const b=ac.createBuffer(2,ch[0].length,rate);for(const c of[0,1])b.getChannelData(c).set(level(ch[c],1));this.bank[key]=[b]})};
     group('c1',k=>SYN.claps(sr,3,k),44,sr);group('c0',k=>SYN.claps(sr,1.7,k),18,sr);group('c2',k=>SYN.claps(sr,4,k),64,sr);group('r1',()=>SYN.roar(sr/2,2.4,.3),1,sr/2);group('r2',()=>SYN.roar(sr/2,3.8,.45),1,sr/2);
+    jobs.push(...songJobs(22050,(l,r)=>{const b=ac.createBuffer(2,l.length,22050),s=ac.createBufferSource();b.getChannelData(0).set(l);b.getChannelData(1).set(r);s.buffer=b;s.loop=true;this.tune=ac.createGain();this.tune.gain.value=0;s.connect(this.tune).connect(this.out);s.start()}));
     const step=()=>{const f=jobs.shift();if(f){f();setTimeout(step,30)}};setTimeout(step,60)},
   put(buf,v,{x=0,far=0,wet=.25,rate=1,at=0,off=0,dur=0,lp=20000,hold=0,fade=0,pan=0}={}){ // x: metres left or right of the middle, far: 0 near the viewer .. 1 the other baseline; hold, fade: end early
     if(!this.ok())return;const s=ac.createBufferSource(),k=ac.createGain(),l=ac.createBiquadFilter(),w=ac.createGain(),r=rate*(rep&&rep.st==='run'&&rep.kind==='slow'?.62:1),t=ac.currentTime+at;s.buffer=buf;s.playbackRate.value=r;l.type='lowpass';l.Q.value=.3;l.frequency.value=Math.min(lp,16000*Math.pow(.26,far));k.gain.value=v*(1-.5*far);w.gain.value=wet*(1+far*1.2);
@@ -573,18 +606,18 @@ const snd={
     if(dur)s.start(t,off,hold?Math.min(dur,(hold+fade)*r+.02):dur);else s.start(t);
   },
   hit(clean,w){ // reads the stroke that has just been played
-    if(!this.ok())return;const a=A(w),b=g.ball,v=clamp((Math.hypot(b.vx,b.vy,b.vz)*3.6-45)/95,0,1),p=Math.round(v*3)/3,k=a.over?'smash':a.kind==='slice'||a.kind==='volley'?a.kind:'drive',c=w===ME?(clean?1:.35):(a.stretch>.45?.5:1);
+    if(!this.ok())return;this.duck(.5,.28);const a=A(w),b=g.ball,v=clamp((Math.hypot(b.vx,b.vy,b.vz)*3.6-45)/95,0,1),p=Math.round(v*3)/3,k=a.over?'smash':a.kind==='slice'||a.kind==='volley'?a.kind:'drive',c=w===ME?(clean?1:.35):(a.stretch>.45?.5:1);
     const vol=(.5+.5*v)*(k==='slice'?.7:1),far=clamp((b.z+13)/26,0,1),T=this.take(k==='smash'||k==='drive'&&v>.58?'big':'mid');
     if(T){const j=.97+Math.random()*.06; // a soft shot is duller, a slice slower and softer, a volley shorter, an off-centre hit dead and low
       this.put(T.buf,vol*.95,{...T,x:b.x,far,wet:.12+.12*v,rate:j*(c<1?.84:k==='slice'?.93:k==='volley'?1.05:.98+.05*v),lp:c<1?1500:k==='slice'?4200:5500+13000*v,...(k==='volley'?{hold:.07,fade:.07}:{})});return}
     this.put(this.get('h'+k+p.toFixed(2)+c,()=>SYN.hit(ac.sampleRate,p,c,k)),(.5+.5*v)*(k==='slice'?.7:1),{x:b.x,far:clamp((b.z+13)/26,0,1),wet:.22+.2*v});
   },
-  bounce(){if(!this.ok())return;const b=g.ball,v=clamp((Math.hypot(b.vx,b.vz)*3.6-15)/60,0,1),h=v>.5?1:0,sk=b.spin<-.4&&b.n===1?1:0,T=this.take(b.n>2||v<.2?'patter':'bounce');if(T){this.put(T.buf,b.n>2?.16:.3+.26*v,{...T,x:b.x,far:clamp((b.z+13)/26,0,1),wet:.14,rate:.96+Math.random()*.08});return}this.put(this.get('b'+h+sk,()=>SYN.bounce(ac.sampleRate,h,sk)),(b.n>2?.14:.3+.22*v),{x:b.x,far:clamp((b.z+13)/26,0,1),wet:.2})},
+  bounce(){if(!this.ok())return;this.duck(.7,.16);const b=g.ball,v=clamp((Math.hypot(b.vx,b.vz)*3.6-15)/60,0,1),h=v>.5?1:0,sk=b.spin<-.4&&b.n===1?1:0,T=this.take(b.n>2||v<.2?'patter':'bounce');if(T){this.put(T.buf,b.n>2?.16:.3+.26*v,{...T,x:b.x,far:clamp((b.z+13)/26,0,1),wet:.14,rate:.96+Math.random()*.08});return}this.put(this.get('b'+h+sk,()=>SYN.bounce(ac.sampleRate,h,sk)),(b.n>2?.14:.3+.22*v),{x:b.x,far:clamp((b.z+13)/26,0,1),wet:.2})},
   net(){if(this.ok())this.put(this.get('n',()=>SYN.net(ac.sampleRate)),.55,{x:g.ball.x,far:.5})},
   whiff(){if(this.ok())this.put(this.get('w',()=>SYN.swing(ac.sampleRate)),.32,{x:g.me.x,wet:.06})},
   /* the stand after a point. size: 0 polite, 1 a fine shot, 2 a game won */
   cheer(mine,size){
-    if(!this.ok())return;
+    if(!this.ok())return;this.duck(.35,size>1?3.6:mine?2:1.6);
     if(this.real.crowd){ // each clip runs twice, a little apart in speed and place, so that the stand has some width
       const two=(k,v,at,hold,fade)=>{const[off,dur]=TAKES.crowd[k];for(const s of[-1,1])this.put(this.real.crowd,v*.72,{off,dur,at:at+(s>0?.03:0),hold,fade,rate:1+s*.018+(Math.random()-.5)*.02,pan:s*.5,far:.2,wet:.2})};
       if(!mine){two(Math.random()<.5?'sigh1':'sigh2',size?.42:.3,.1);two('claps',.12,.5,1.1,.9);return}
@@ -626,7 +659,7 @@ function frame(t){
   const dt=Math.min(.05,(t-last)/1000||0);last=t;
   let shown=dt;if(rep)shown=showStep(dt);else if(cleared<WIPE){cleared+=dt;wipe(Math.min(1,cleared/WIPE))}
   if(g.mode!=='pause'&&g.mode!=='over'&&!rep){if(g.stop>0)g.stop-=dt;else{acc+=dt;while(acc>=1/120){tick(1/120);acc-=1/120}}}
-  readPad();draw(shown);hint();requestAnimationFrame(frame);
+  readPad();snd.mix();draw(shown);hint();requestAnimationFrame(frame);
 }
 
 /* ---------- screens and input ---------- */
@@ -662,7 +695,7 @@ function levels(){ // the levels of the chosen opponent, and its four abilities 
     e.oninput=()=>{(store.mix[FOES[pick].id]={...mixOf(pick)})[e.dataset.k]=+e.value;save();e.nextElementSibling.textContent=e.value;fill()};e.onchange=()=>{g.demo&&begin(pick,true)}}
 }
 /* switches, shown both in the menu and in the pause panel; each is on unless stored as false */
-const OPTS=[['land','来球落点','标出对手的球会落在哪'],['aim','瞄准光标','蓄力时标出你的球会打到哪'],['replay','精彩回放','好球放慢动作，压线球看鹰眼'],['stamina','体力','双方都会累，跑得越多越慢'],['voice','裁判喊分','用英文喊 Out、Fault 和比分']];
+const OPTS=[['land','来球落点','标出对手的球会落在哪'],['aim','瞄准光标','蓄力时标出你的球会打到哪'],['replay','精彩回放','好球放慢动作，压线球看鹰眼'],['stamina','体力','双方都会累，跑得越多越慢'],['music','背景音乐','很轻的雪夜小曲，有击球声时会让位'],['voice','裁判喊分','用英文喊 Out、Fault 和比分']];
 function opts(){
   for(const box of document.querySelectorAll('.opts'))for(const b of box.children){const o=OPTS.find(o=>o[0]===b.dataset.k),on=store[o[0]]!==false;b.setAttribute('aria-checked',on)}
 }
@@ -706,7 +739,7 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>{if(g.charge&&g.charge.code===e.code)release();if(MAP[e.code])keys[MAP[e.code]]=false});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false;g.charge=null;if(rep)rep.away=true;pause()});
 addEventListener('focus',()=>{if(rep)rep.away=false});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){if(rep)rep.away=true;pause()}});
+document.addEventListener('visibilitychange',()=>{if(ac)(document.hidden?ac.suspend():ac.resume()).catch(()=>{});if(document.hidden){if(rep)rep.away=true;pause()}});
 let grip=null;
 cv.addEventListener('pointerdown',e=>{if(rep){dev='touch';skipShow();return}if(g.mode!=='play')return;snd.on();g.auto=true;dev='touch';try{cv.setPointerCapture(e.pointerId)}catch(_){}
   press();if(g.charge)grip={x:e.clientX,y:e.clientY,t:performance.now(),moved:false}});
@@ -768,5 +801,5 @@ function boot(d){
 // the sign boards are painted with the display face, so wait briefly for it
 const font=document.fonts?Promise.race([document.fonts.load('40px "ZCOOL QingKe HuangYou"','雪夜公开赛'),new Promise(r=>setTimeout(r,2500))]).catch(()=>{}):Promise.resolve();
 font.then(()=>setTimeout(()=>{if(hot&&hot.ready)hot.ready(boot);else boot(hot&&hot.data)},30));
-self.snowTennis={g,tick,press,release,target,contact,begin,FOES,FORMATS,SERVE,award,store,SYN,snd,ump,play,setLevel,startShow,skipShow,show:()=>rep}; // handy in the console
+self.snowTennis={g,tick,press,release,target,contact,begin,FOES,FORMATS,SERVE,award,store,SYN,songJobs,snd,ump,play,setLevel,startShow,skipShow,show:()=>rep}; // handy in the console
 }
