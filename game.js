@@ -577,9 +577,17 @@ function scoreCall(server){
 function gamesCall(){
   if(g.ended!==undefined)return g.F.id==='quick'?'Game, and match.':'Game, set and match.';const N=['love','one','two','three','four','five','six'],a=Math.max(...g.games),b=Math.min(...g.games);
   return'Game. '+(g.tb?N[a]+' all. Tiebreak.':a===b?N[a]+(a>1?' games all.':' game all.'):`${N[a]} game${a>1?'s':''} to ${N[b]}.`)}
+/* The song is worked out while the menu is on screen, a few milliseconds at a time, so that it can start with the first touch. */
+let song=null,songBusy=false;
+function prepareSong(){
+  if(songBusy||store.music===false)return;songBusy=true;const jobs=songJobs(22050,(l,r)=>{song=[l,r];snd.startSong()});
+  const step=()=>{const t=performance.now();while(jobs.length&&performance.now()-t<7)jobs.shift()();if(jobs.length)setTimeout(step,4)};step();
+}
 const MUSIC=.42; // the music's level at its loudest; a full hit peaks near .5
 const snd={
   out:null,wet:null,bank:{},real:{},last:{},
+  startSong(){ // as soon as there is both a finished song and permission to make sound
+    if(!ac||!song||this.tune)return;const b=ac.createBuffer(2,song[0].length,22050),s=ac.createBufferSource();b.getChannelData(0).set(song[0]);b.getChannelData(1).set(song[1]);song=null;s.buffer=b;s.loop=true;this.tune=ac.createGain();this.tune.gain.value=0;s.connect(this.tune).connect(this.out);s.start()},
   tune:null,low:0,lowBy:1,want:-1, // the music: its volume knob, and until when (and how far) it steps back for something else
   duck(to,secs){if(!ac)return;const t=ac.currentTime+secs;if(ac.currentTime>=this.low||to<=this.lowBy)this.lowBy=to;if(t>this.low)this.low=t},
   mix(){ // called every frame: quieter in rallies and pauses, quieter still under a hit, a call or the crowd
@@ -591,7 +599,7 @@ const snd={
   on(){
     if(!ac){try{
       ac=new (self.AudioContext||self.webkitAudioContext)();const lim=ac.createDynamicsCompressor();lim.threshold.value=-9;lim.ratio.value=8;lim.attack.value=.002;lim.release.value=.12;lim.connect(ac.destination);this.out=ac.createGain();this.out.gain.value=.95;this.out.connect(lim);
-      const cv=ac.createConvolver(),b=ac.createBuffer(2,ac.sampleRate*.75|0,ac.sampleRate);cv.normalize=false;for(const c of[0,1])b.getChannelData(c).set(SYN.room(ac.sampleRate).subarray(0,b.length));cv.buffer=b;this.wet=ac.createGain();this.wet.gain.value=.55;this.wet.connect(cv);cv.connect(this.out);this.load();this.warm();
+      const cv=ac.createConvolver(),b=ac.createBuffer(2,ac.sampleRate*.75|0,ac.sampleRate);cv.normalize=false;for(const c of[0,1])b.getChannelData(c).set(SYN.room(ac.sampleRate).subarray(0,b.length));cv.buffer=b;this.wet=ac.createGain();this.wet.gain.value=.55;this.wet.connect(cv);cv.connect(this.out);this.load();this.startSong();this.warm();
     }catch(e){ac=null}}
     if(ac&&ac.state==='suspended')ac.resume().catch(()=>{});ump.wake();
   },
@@ -600,7 +608,6 @@ const snd={
   warm(){const sr=ac.sampleRate,jobs=[];for(const k of['drive','slice','volley','smash'])for(const p of[0,1/3,2/3,1])jobs.push(()=>this.get('h'+k+p.toFixed(2)+1,()=>SYN.hit(sr,p,1,k)));for(const v of[0,1])jobs.push(()=>this.get('b'+v+0,()=>SYN.bounce(sr,v,0)));const group=(key,make,n,rate)=>{const ch=[null,null];for(const c of[0,1])for(let left=n;left>0;left-=4){const k=Math.min(4,left);jobs.push(()=>{const a=make(k);if(!ch[c])ch[c]=a;else for(let i=0;i<a.length;i++)ch[c][i]+=a[i]})}
       jobs.push(()=>{const b=ac.createBuffer(2,ch[0].length,rate);for(const c of[0,1])b.getChannelData(c).set(level(ch[c],1));this.bank[key]=[b]})};
     group('c1',k=>SYN.claps(sr,3,k),44,sr);group('c0',k=>SYN.claps(sr,1.7,k),18,sr);group('c2',k=>SYN.claps(sr,4,k),64,sr);group('r1',()=>SYN.roar(sr/2,2.4,.3),1,sr/2);group('r2',()=>SYN.roar(sr/2,3.8,.45),1,sr/2);
-    jobs.push(...songJobs(22050,(l,r)=>{const b=ac.createBuffer(2,l.length,22050),s=ac.createBufferSource();b.getChannelData(0).set(l);b.getChannelData(1).set(r);s.buffer=b;s.loop=true;this.tune=ac.createGain();this.tune.gain.value=0;s.connect(this.tune).connect(this.out);s.start()}));
     const step=()=>{const f=jobs.shift();if(f){f();setTimeout(step,30)}};setTimeout(step,60)},
   put(buf,v,{x=0,far=0,wet=.25,rate=1,at=0,off=0,dur=0,lp=20000,hold=0,fade=0,pan=0}={}){ // x: metres left or right of the middle, far: 0 near the viewer .. 1 the other baseline; hold, fade: end early
     if(!this.ok())return;const s=ac.createBufferSource(),k=ac.createGain(),l=ac.createBiquadFilter(),w=ac.createGain(),r=rate*(rep&&rep.st==='run'&&rep.kind==='slow'?.62:1),t=ac.currentTime+at;s.buffer=buf;s.playbackRate.value=r;l.type='lowpass';l.Q.value=.3;l.frequency.value=Math.min(lp,16000*Math.pow(.26,far));k.gain.value=v*(1-.5*far);w.gain.value=wet*(1+far*1.2);
@@ -704,7 +711,7 @@ function opts(){
 }
 for(const box of document.querySelectorAll('.opts')){
   box.innerHTML=OPTS.filter(o=>o[0]!=='stick'||matchMedia('(any-pointer: coarse)').matches).map(([k,n,d])=>`<button type="button" role="switch" data-k="${k}"><span>${n}<small>${d}</small></span><i></i></button>`).join('');
-  for(const b of box.children)b.onclick=()=>{store[b.dataset.k]=store[b.dataset.k]===false;save();opts()};
+  for(const b of box.children)b.onclick=()=>{store[b.dataset.k]=store[b.dataset.k]===false;save();opts();prepareSong()};
 }
 opts();
 function menu(){
@@ -819,7 +826,7 @@ if(hot&&hot.snapshot)hot.snapshot(()=>({m:g.demo||g.ended!==undefined?null:{who:
 function boot(d){
   try{Scene3D.init(g,cv)}catch(e){console.error(e);$('load').textContent='这台设备的浏览器打不开 3D 画面（需要 WebGL），换个浏览器试试。';return}
   FOES.forEach((_,i)=>face(i));
-  size();const ro=new ResizeObserver(size);ro.observe(document.documentElement);$('load').hidden=true;$('tools').hidden=false;menu();if(d&&d.m){pick=d.m.who?Math.max(0,FOES.findIndex(f=>f.id===d.m.who)):[0,3,1,2][d.m.foe]||0;play(d.m);pause()}requestAnimationFrame(frame)}
+  size();const ro=new ResizeObserver(size);ro.observe(document.documentElement);$('load').hidden=true;$('tools').hidden=false;menu();setTimeout(prepareSong,50);for(const n of['pointerup','click','keydown'])addEventListener(n,()=>{if(!ac||ac.state!=='running')snd.on()},true);if(d&&d.m){pick=d.m.who?Math.max(0,FOES.findIndex(f=>f.id===d.m.who)):[0,3,1,2][d.m.foe]||0;play(d.m);pause()}requestAnimationFrame(frame)}
 // the sign boards are painted with the display face, so wait briefly for it
 const font=document.fonts?Promise.race([document.fonts.load('40px "ZCOOL QingKe HuangYou"','雪夜公开赛'),new Promise(r=>setTimeout(r,2500))]).catch(()=>{}):Promise.resolve();
 font.then(()=>setTimeout(()=>{if(hot&&hot.ready)hot.ready(boot);else boot(hot&&hot.data)},30));
