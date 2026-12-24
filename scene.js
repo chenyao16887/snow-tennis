@@ -424,7 +424,7 @@ function envmap(){
   for(const[x,z,c]of[[-13,-17,[14,11,8]],[13,-17,[9,10,13]],[13,17,[12,11,9]],[-13,17,[7,6,5]]]){const p=new T.Mesh(new T.PlaneGeometry(5,3),glow(...c,{side:T.DoubleSide}));p.position.set(x,13,z);p.lookAt(0,0,0);s.add(p)}
   const pm=new T.PMREMGenerator(ren);scene.environment=pm.fromScene(s,.03).texture;pm.dispose();
 }
-const FINAL={uniforms:{tDiffuse:{value:null},t:{value:0},o:{value:new T.Vector3(0,0,1)}},vertexShader:'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`varying vec2 u;uniform sampler2D tDiffuse;uniform float t;uniform vec3 o;
+const FINAL={uniforms:{tDiffuse:{value:null},t:{value:0},o:{value:new T.Vector3(0,0,1)}},vertexShader:'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`varying vec2 u;uniform highp sampler2D tDiffuse;uniform float t;uniform vec3 o;
   vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
   void main(){vec3 c=texture2D(tDiffuse,(u-.5)*o.z+.5+o.xy).rgb;vec2 q=u-.5;float v=dot(q,q);c*=1.-smoothstep(.16,.62,v)*.62;
   c=aces(c*.92);c=pow(c,vec3(1./2.2));float l=dot(c,vec3(.3,.59,.11));c=mix(vec3(l),c,1.12);c=mix(c,c*c*(3.-2.*c),.22);c+=vec3(.0,.006,.018)*(1.-l);
@@ -445,9 +445,10 @@ function plateMake(slot,eye,quat,hx,hy,w,h){ // hx, hy: tangents of the half ang
 }
 function quadMake(){
   quad=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({depthFunc:T.AlwaysDepth,blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,uniforms:{c:{value:null},d:{value:null},px:{value:new T.Vector2()},m:{value:new T.Matrix3()},tc:{value:new T.Vector2()},tp:{value:new T.Vector2()},nf:{value:new T.Vector2(.5,600)}},vertexShader:'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
-    fragmentShader:`varying vec2 u;uniform sampler2D c,d;uniform vec2 px,tc,tp,nf;uniform mat3 m;
+    fragmentShader:`varying vec2 u;uniform highp sampler2D c,d; // without highp, phones read the depth so coarsely that the snow shows through the court
+    uniform vec2 px,tc,tp,nf;uniform mat3 m;
     void main(){vec3 r=m*vec3((u*2.-1.)*tc,-1.);if(r.z>=-.01)discard;vec2 v=r.xy/(-r.z*tp)*.5+.5;if(v.x<0.||v.x>1.||v.y<0.||v.y>1.)discard;
-    float a=0.;vec3 k=vec3(0.);for(int i=0;i<4;i++){vec2 o=v+(vec2(mod(float(i),2.),floor(float(i)/2.))-.5)*px;float s=step(texture2D(d,o).r,.999999);a+=s*.25;k+=texture2D(c,o).rgb*.25;}if(a<=0.)discard;
+    float a=0.;vec3 k=vec3(0.);for(int i=0;i<4;i++){vec2 o=v+(vec2(mod(float(i),2.),floor(float(i)/2.))-.5)*px;float s=step(texture2D(d,o).r,.9998);a+=s*.25;k+=texture2D(c,o).rgb*.25;}if(a<=0.)discard;
     float z=texture2D(d,v).r*2.-1.,n=nf.x,f=nf.y,t=2.*n*f/(f+n-z*(f-n))/-r.z;gl_FragDepth=clamp(((f+n-2.*f*n/t)/(f-n))*.5+.5,0.,1.);gl_FragColor=vec4(k/a,a);}`}));
   quad.frustumCulled=false;quad.renderOrder=-50;scene.add(quad);
 }
