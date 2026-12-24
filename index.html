@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>雪夜网球</title>
+<meta name="claude:search" content="A 3D toy-style tennis game on a snowy winter-night court. Hold to charge, drag to aim and release to hit forehands, backhands, volleys, drop shots and lobs, or a flat, slice or kick serve. Four opponents (a snowman, a reindeer, Santa and a penguin chick), three difficulty levels each, short or full sets with tiebreaks, stamina, slow-motion replays and hawk-eye. Floodlit berry-red court with pines, aurora and falling snow. Chinese interface; keyboard, mouse, touch and gamepad. Christmas sports arcade game.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=ZCOOL+QingKe+HuangYou&display=swap">
+<style>
+:root{color-scheme:dark;--night:#0d2f3a;--ink:#f4f7fb;--soft:#c3d3dc;--ball:#e4fb45;--berry:#b3273f;--disp:"ZCOOL QingKe HuangYou","PingFang SC","Noto Sans SC",sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--night);color:var(--ink);font:16px/1.55 "PingFang SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;overflow:hidden}
+#court{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
+[hidden]{display:none!important}
+button{font:inherit;color:inherit;border:0;cursor:pointer;min-height:44px;border-radius:10px}
+button:focus-visible{outline:3px solid var(--ball);outline-offset:3px}
+
+#board{position:fixed;left:16px;top:16px;background:var(--night);border-radius:10px;padding:6px 6px 6px 14px;display:grid;grid-template-columns:minmax(98px,auto) 34px 48px;column-gap:6px;align-items:center;box-shadow:0 5px 0 #071d25;pointer-events:none}
+#board span{line-height:32px}
+#board .n{padding-right:10px;display:flex;align-items:center;gap:8px}
+#board .n::before{content:"";width:9px;height:9px;border-radius:50%;background:transparent}
+#board .n.s::before{background:var(--ball)}
+#board.en .n{position:relative}
+#board.en .n::after{content:"";position:absolute;left:17px;right:10px;bottom:0;height:4px;border-radius:2px;background:linear-gradient(90deg,var(--ec,#e4fb45) calc(var(--e,1)*100%),#38606c 0)}
+#board .g,#board .p{font:24px/32px var(--disp);text-align:center}
+#board .p{background:var(--berry);border-radius:6px;margin:2px 0}
+#tools{position:fixed;right:16px;top:16px;display:flex;gap:8px}
+#tools button{background:var(--night);padding:0 14px;box-shadow:0 4px 0 #071d25}
+#call{position:fixed;left:0;right:0;top:27%;text-align:center;font:clamp(44px,9vw,84px)/1.05 var(--disp);pointer-events:none;color:#fff;text-shadow:0 4px 0 #5e1024;opacity:0;transform:scale(.8)}
+#call.on{opacity:1;transform:none;transition:transform .16s cubic-bezier(.2,1.6,.4,1),opacity .1s}
+#call small{display:block;font-size:.38em;margin-top:8px}
+#tag{position:fixed;left:0;top:0;font:30px/1 var(--disp);pointer-events:none;text-shadow:0 2px 0 #3d0c1f,0 0 10px #3d0c1f}
+body::before,body::after{content:"";position:fixed;left:0;right:0;height:7vh;background:#05141a;pointer-events:none;transition:transform .3s ease-out}
+body::before{top:0;transform:translateY(-101%)}
+body::after{bottom:0;transform:translateY(101%)}
+body.cine::before,body.cine::after{transform:none}
+body.cine #board,body.cine #tools,body.cine #hint{visibility:hidden}
+#rp{position:fixed;left:16px;top:calc(7vh + 12px);display:flex;align-items:center;gap:12px;pointer-events:none;font-size:14px;color:#e6eef2;text-shadow:0 1px 3px #05141a}
+#rp b{background:var(--berry);color:#fff;font:22px/1 var(--disp);padding:8px 14px 7px;border-radius:8px}
+#hawk{position:fixed;left:0;right:0;bottom:calc(7vh + 24px);display:flex;justify-content:center;align-items:stretch;pointer-events:none;opacity:0;transform:translateY(16px)}
+#hawk.on{opacity:1;transform:none;transition:transform .2s ease-out,opacity .12s}
+#hawk b,#hawk span{font:34px/1 var(--disp);padding:13px 22px 12px}
+#hawk b{background:var(--berry);border-radius:10px 0 0 10px}
+#hawk.in b{background:var(--ball);color:#14262b}
+#hawk span{background:var(--night);border-radius:0 10px 10px 0;font-size:26px;line-height:34px}
+#wipe{position:fixed;inset:0;overflow:hidden;pointer-events:none}
+#wipe i{position:absolute;inset:-2% calc(-14% - 10vh);background:var(--berry);border:solid var(--ball);border-width:0 14px}
+#load{position:fixed;inset:0;display:grid;place-content:center;text-align:center;gap:10px;color:var(--soft);padding:16px}
+#load b{font:400 52px/1.05 var(--disp);color:#fff}
+#hint{position:fixed;left:50%;top:104px;transform:translateX(-50%);background:var(--night);padding:8px 16px;border-radius:10px;font-size:15px;pointer-events:none;width:max-content;max-width:calc(100% - 32px);text-align:center}
+
+.panel{position:fixed;inset:0;display:flex;overflow:auto;padding:20px 16px}
+.panel>div{margin:auto;width:min(720px,100%);background:var(--night);border-radius:18px;padding:clamp(18px,4vw,34px);box-shadow:0 10px 0 #071d25}
+h1,h2{font:clamp(38px,8vw,52px)/1.05 var(--disp);margin:0;font-weight:400}
+.panel p{margin:10px 0 0;color:var(--soft);max-width:44em}
+#stage{position:relative;height:clamp(190px,33vh,250px);margin-top:18px;border-radius:14px;overflow:hidden;background:radial-gradient(ellipse 46% 88% at 72% 62%,#3d7383 0,#1c4b5900 100%),linear-gradient(#123742 0 77%,#f3f6fb 77% 78.4%,#97203c 78.4%)}
+#show{position:absolute;inset:0;width:100%;height:100%;display:block}
+#stage div{position:absolute;left:20px;bottom:calc(23% + 14px);width:42%;pointer-events:none}
+#stage b{display:block;font:400 clamp(38px,8vw,56px)/1 var(--disp);color:#fff}
+#stage b.in{animation:sname .5s cubic-bezier(.2,1.5,.4,1) both}
+@keyframes sname{from{transform:translateX(-34px) scale(1.25);opacity:0}}
+#stage span{display:block;margin-top:8px;font-size:14px;line-height:1.45;color:#dbe6eb}
+#foes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0 20px}
+#foes button{background:#174653;padding:0 0 12px;overflow:hidden;text-align:center;display:block;border-radius:14px}
+#foes button[aria-pressed=true]{background:var(--berry)}
+#foes img{width:100%;height:auto;aspect-ratio:1/1;display:block}
+#foes b{font:23px/1.2 var(--disp);display:block;font-weight:400}
+.opts{margin-top:20px;border-top:1px solid #1e4a57}
+.opts button{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:52px;padding:6px 0;background:none;text-align:left;border-radius:0;border-bottom:1px solid #1e4a57}
+.opts small{display:block;font-size:13px;line-height:1.35;color:var(--soft)}
+.opts i{flex:none;position:relative;width:50px;height:28px;border-radius:14px;background:#38606c;transition:background .16s}
+.opts i::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#dfe8ec;transition:transform .16s ease-out}
+.opts [aria-checked=true] i{background:var(--ball)}
+.opts [aria-checked=true] i::after{transform:translateX(22px);background:#14262b}
+@media(prefers-reduced-motion:reduce){.opts i,.opts i::after{transition:none}}
+.pips{display:flex;justify-content:center;gap:6px;padding-top:8px}
+.pips u{width:9px;height:9px;border-radius:50%;box-shadow:inset 0 0 0 2px #8fb0bb}
+.pips u.on{background:var(--ball);box-shadow:none}
+#foes button[aria-pressed=true] .pips u:not(.on){box-shadow:inset 0 0 0 2px #f0c3cc}
+.shead{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline;font-size:14px;color:var(--soft)}
+.shead b{font:20px/1.3 var(--disp);color:#fff;font-weight:400}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0 20px}
+.seg button{background:#174653;font:20px/1.2 var(--disp);padding:0 4px}
+.seg.four small{display:block;margin:2px 0 0}
+.seg button[aria-pressed=true]{background:var(--berry)}
+.seg.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+#mix{margin:-8px 0 20px}
+#mix label{display:grid;grid-template-columns:138px minmax(0,1fr) 28px;gap:14px;align-items:center;min-height:48px}
+#mix small{display:block;font-size:12px;line-height:1.3;color:var(--soft)}
+#mix output{font:24px/1 var(--disp);color:var(--ball);text-align:right}
+#mix input{-webkit-appearance:none;appearance:none;width:100%;height:44px;margin:0;background:none;cursor:pointer}
+#mix input::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:linear-gradient(90deg,var(--ball) calc(var(--v)*100%),#38606c 0)}
+#mix input::-moz-range-track{height:8px;border-radius:4px;background:linear-gradient(90deg,var(--ball) calc(var(--v)*100%),#38606c 0)}
+#mix input::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-8px;border-radius:50%;background:#f4f7fb;border:0}
+#mix input::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:#f4f7fb;border:0}
+#mix input:focus-visible{outline:3px solid var(--ball);outline-offset:-6px;border-radius:12px}
+.seg small{font:13px/1 "PingFang SC","Noto Sans SC",sans-serif;margin-left:7px;color:var(--ball)}
+.go{background:var(--ball);color:#14262b;font:24px/1 var(--disp);padding:0 30px;min-height:54px;box-shadow:0 5px 0 #9aad1a}
+.go:active{transform:translateY(4px);box-shadow:0 1px 0 #9aad1a}
+.row{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:20px}
+.alt{background:#174653;padding:0 20px;min-height:54px}
+dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 16px;margin:20px 0 0;font-size:15px}
+#padmsg{color:var(--ball);display:block}
+dt{color:var(--ball)}dd{margin:0}
+#stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:20px}
+#stats div{font-size:14px;color:var(--soft)}
+#stats b{display:block;font:44px/1.1 var(--disp);color:#fff;font-weight:400}
+@media(min-width:800px){#hint{top:16px}}
+@media(min-width:1000px){#menu{padding:28px}#menu>div{margin:auto auto auto 0;width:480px;padding:28px}#menu dl{font-size:14px}}
+@media(max-width:560px){#foes{gap:7px}#foes b{font-size:16px}#stage div{left:14px;width:45%}#stage span{font-size:13px}}
+@media(prefers-reduced-motion:reduce){#stage b.in{animation:none}}
+@media(max-width:480px){#board{left:12px;top:12px}#tools{right:12px;top:12px;gap:6px}#tools button{padding:0 11px}}
+</style>
+</head>
+<body>
+<canvas id="court" aria-label="网球场"></canvas>
+<div id="board" hidden>
+  <span class="n" id="n0">你</span><span class="g" id="g0">0</span><span class="p" id="p0">0</span>
+  <span class="n" id="n1">雪人</span><span class="g" id="g1">0</span><span class="p" id="p1">0</span>
+</div>
+<div id="tools" hidden><button id="mute" type="button">声音开</button><button id="pause" type="button" hidden>暂停</button></div>
+<div id="call" role="status"></div>
+<div id="tag" hidden></div>
+<div id="rp" hidden><b></b><span></span></div>
+<div id="hawk" role="status"><b></b><span></span></div>
+<div id="wipe" hidden><i></i></div>
+<div id="load"><b>雪夜网球</b>正在铺雪、开灯…</div>
+<div id="hint" hidden></div>
+
+<section class="panel" id="menu" hidden><div>
+  <h1>雪夜网球</h1>
+  <p>挑一位对手，再挑难度和赛制。</p>
+  <div id="stage"><canvas id="show" aria-hidden="true"></canvas><div><b id="sname"></b><span id="sdesc"></span></div></div>
+  <div id="foes"></div>
+  <div class="shead" id="lvhead"><b id="lvname"></b><span id="lvdesc"></span></div>
+  <div id="lvs" class="seg" role="group" aria-labelledby="lvname"></div>
+  <div id="mix" role="group" aria-label="自定义能力" hidden></div>
+  <div class="shead"><b id="fmname">赛制</b><span id="fmdesc"></span></div>
+  <div id="fmts" class="seg" role="group" aria-labelledby="fmname"></div>
+  <button class="go" id="start" type="button">上场</button>
+  <div class="opts" role="group" aria-label="提示和回放"></div>
+  <dl>
+    <dt>鼠标或手指</dt><dd>自动跑位。按住蓄力，左右拖动选落点，松开击球。往下拖变短球，轻点一下挑高球。</dd>
+    <dt>键盘</dt><dd>方向键跑位。按住空格蓄力，这时左右键改选落点，松开击球。K 放短球，L 挑高球，P 暂停。</dd>
+    <dt>手柄</dt><dd>左摇杆跑位。按住 A 蓄力，这时摇杆改选落点，松开击球。B 放短球，Y 挑高球，Start 暂停。<span id="padmsg" role="status"></span></dd>
+    <dt>发球</dt><dd>平击最快，失误也最多。侧旋往左拐、弹得低，能把人拉出场外。上旋最保险，落地后往右高高跳起，适合二发。键盘和手柄用 K、B 发侧旋，L、Y 发上旋；鼠标或手指抛球后往下拖是侧旋，往上拖是上旋。</dd>
+    <dt>体力</dt><dd>比分牌名字下面的细条是体力。猛跑、全力击球和勉强够球都会消耗，每分和每局之间恢复一些。不到一半时跑得慢，也更难打准，对手也一样。</dd>
+    <dt>时机</dt><dd>球身上的光圈缩到最小时松手最准。早了或晚了，球会偏离光标。</dd>
+    <dt>回放</dt><dd>好球、一局的最后一分和压线球会有回放，按任意键跳过。上面几个开关在暂停时也能改。</dd>
+    <dt>战绩</dt><dd>对手下面的三个圆点依次是轻松、标准、高手，亮起表示已经赢过。</dd>
+    <dt>力度</dt><dd>蓄得越久球越快、越深，容错也越小。</dd>
+    <dt>正手和反手</dt><dd>正手上旋重，过网急坠，落地弹得高。反手更平、更稳；几乎不蓄力时变成切削，飘得慢、弹得低。</dd>
+    <dt>得分思路</dt><dd>把对手拉到一边，等到回浅的球再上前进攻，网前球不落地就打是截击。别老打同一个方向，对手会提前站过去；他也会专挑你失误多的一侧打。</dd>
+  </dl>
+</div></section>
+
+<section class="panel" id="rest" hidden><div>
+  <h2>暂停</h2><p>喝口热可可，球还在原地等你。</p>
+  <div class="row"><button class="go" id="resume" type="button">继续</button><button class="alt" id="quit" type="button">换对手</button></div>
+  <div class="opts" role="group" aria-label="提示和回放"></div>
+</div></section>
+
+<section class="panel" id="over" hidden><div>
+  <h2 id="oh"></h2><p id="op"></p>
+  <div id="stats"></div>
+  <div class="row"><button class="go" id="again" type="button">再来一场</button><button class="alt" id="shift" type="button" hidden></button><button class="alt" id="next" type="button">换对手</button></div>
+</div></section>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/Pass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/utils/BufferGeometryUtils.js"></script>
+<script src="scene.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
