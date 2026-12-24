@@ -42,6 +42,7 @@ const g={mode:'menu',phase:'ready',foe:0,pts:[0,0],games:[0,0],server:ME,fault:0
   me:actor(1,'me'),op:actor(-1,'snowman'),ball:{x:0,y:1,z:-12,vx:0,vy:0,vz:0,n:0,last:ME,serve:false,slice:false,spin:0,g:G,c:0,kx:0,lift:0,forced:0,live:false,let:false},
   charge:null,heat:0,pend:null,cool:0,auto:true,demo:true,stat:null,stop:0,shake:0,netKick:0,time:0,crowd:0,first:true};
 const keys={},pad={x:0,y:0,on:false,prev:[],nav:0,full:false,blocked:false};let dev='touch'; // last device used: touch | key | pad
+const stick={id:null,x:0,y:0,on:false}; // the thumb stick on touch screens: while it is held the player runs by hand, otherwise by themselves
 let trail=[],puffs=[],tags=[];
 
 /* Flight: gravity + air drag + spin. Topspin (spin>0) presses the ball down, backspin (<0) lets it float.
@@ -126,7 +127,7 @@ function moveActor(a,dt){
   a.step+=Math.hypot(a.vx,a.vz)*dt*4.2;
   if(a.sw>=0){a.sw+=dt/(a.sw<.28?.34:.6);if(a.sw>1)a.sw=-1}
   a.cheer=Math.max(0,a.cheer-dt);a.stun=Math.max(0,a.stun-dt);a.hop=Math.max(0,a.hop-dt);if(a.sw<0)a.stretch*=Math.exp(-dt*5);
-  if(g.phase==='rally'&&g.ball.last!==(a===g.me?ME:OP)&&a.sw<0){if(a.plan&&(a!==g.me||g.auto||g.charge||g.pend))a.side=a.plan.side;else if(Math.abs(g.ball.x-a.x)>.2)a.side=g.ball.x>a.x?1:-1}
+  if(g.phase==='rally'&&g.ball.last!==(a===g.me?ME:OP)&&a.sw<0){if(a.plan&&(a!==g.me||!stick.on&&(g.auto||g.charge||g.pend)))a.side=a.plan.side;else if(Math.abs(g.ball.x-a.x)>.2)a.side=g.ball.x>a.x?1:-1}
 }
 function struck(w,hard){
   const b=g.ball;b.last=w;b.n=0;b.serve=false;b.live=true;g.rally++;g.hits=0;trail=[];
@@ -323,10 +324,12 @@ function hint(){
     const k=dev==='pad'?' A 键':g.auto?'':'空格',aim=dev==='pad'?'左摇杆选落点':g.auto?'左右拖动选落点':'左右键选落点';
     if(g.phase==='ready'&&g.server===ME)s=(g.fault?'二发：':'')+`按住${k}抛球，最高点松开。${dev==='pad'?'B 侧旋，Y 上旋':g.auto?'下拖侧旋，上拖上旋':'K 侧旋，L 上旋'}`;
     else if(g.phase==='toss'&&g.charge)s=SERVE[g.charge.shot].name+'发球：'+aim+'，光圈最小时松开';
+    else if(touchy&&!stickSeen&&store.stick!==false&&dev==='touch'&&g.server===OP&&g.phase==='ready')s='按住左下角的摇杆可以自己跑位，松开就自动跑';
     else if(g.phase==='rally'&&g.first&&g.ball.last===OP)s=`按住${k}蓄力，${aim}，光圈最小时松开`;
   }
   if(h0!==(h0=tiredOn()&&g.mode!=='menu'))$('board').classList.toggle('en',h0);
   if(h0)for(const i of[0,1]){const v=Math.round(A(i).en*50)/50,e=$('n'+i);if(e.en!==v){e.en=v;e.style.setProperty('--e',v);e.style.setProperty('--ec',v<.3?'#ff7a59':'#e4fb45')}}
+  const st=touchy&&g.mode==='play'&&!g.demo&&store.stick!==false;if(st===$('stick').hidden){$('stick').hidden=!st;if(!st)stickOff()}
   if(s!==lastHint){lastHint=s;$('hint').textContent=s;$('hint').hidden=!s}
 }
 
@@ -425,8 +428,8 @@ function tick(dt){
   }else{
     for(const w of[ME,OP]){
       const a=A(w),c=botOf(w),mine=b.last!==w&&g.phase==='rally';
-      if(!c&&!g.auto&&!((g.charge||g.pend)&&mine&&a.plan)){ // running by hand: keys or stick
-        let kx=(keys.r?1:0)-(keys.l?1:0)+pad.x,kz=(keys.u?1:0)-(keys.d?1:0)+pad.y;const n=Math.max(1,Math.hypot(kx,kz));
+      if(!c&&(stick.on||!g.auto&&!((g.charge||g.pend)&&mine&&a.plan))){ // running by hand: keys, gamepad or thumb stick
+        let kx=(keys.r?1:0)-(keys.l?1:0)+pad.x+stick.x,kz=(keys.u?1:0)-(keys.d?1:0)+pad.y+stick.y;const n=Math.max(1,Math.hypot(kx,kz));
         const F=fit(w);drive(a,kx/n*F.speed,kz/n*F.speed,F.acc*1.15,dt);
       }else if(mine&&a.plan){
         a.plan.t-=dt;a.wait-=dt;const F=fit(w),sp=c||!g.charge?F.speed:F.speed*.9,acc=F.acc;
@@ -695,12 +698,12 @@ function levels(){ // the levels of the chosen opponent, and its four abilities 
     e.oninput=()=>{(store.mix[FOES[pick].id]={...mixOf(pick)})[e.dataset.k]=+e.value;save();e.nextElementSibling.textContent=e.value;fill()};e.onchange=()=>{g.demo&&begin(pick,true)}}
 }
 /* switches, shown both in the menu and in the pause panel; each is on unless stored as false */
-const OPTS=[['land','来球落点','标出对手的球会落在哪'],['aim','瞄准光标','蓄力时标出你的球会打到哪'],['replay','精彩回放','好球放慢动作，压线球看鹰眼'],['stamina','体力','双方都会累，跑得越多越慢'],['music','背景音乐','很轻的雪夜小曲，有击球声时会让位'],['voice','裁判喊分','用英文喊 Out、Fault 和比分']];
+const OPTS=[['land','来球落点','标出对手的球会落在哪'],['aim','瞄准光标','蓄力时标出你的球会打到哪'],['replay','精彩回放','好球放慢动作，压线球看鹰眼'],['stick','虚拟摇杆','左下角，按住自己跑位，松开自动跑'],['stamina','体力','双方都会累，跑得越多越慢'],['music','背景音乐','很轻的雪夜小曲，有击球声时会让位'],['voice','裁判喊分','用英文喊 Out、Fault 和比分']];
 function opts(){
   for(const box of document.querySelectorAll('.opts'))for(const b of box.children){const o=OPTS.find(o=>o[0]===b.dataset.k),on=store[o[0]]!==false;b.setAttribute('aria-checked',on)}
 }
 for(const box of document.querySelectorAll('.opts')){
-  box.innerHTML=OPTS.map(([k,n,d])=>`<button type="button" role="switch" data-k="${k}"><span>${n}<small>${d}</small></span><i></i></button>`).join('');
+  box.innerHTML=OPTS.filter(o=>o[0]!=='stick'||matchMedia('(any-pointer: coarse)').matches).map(([k,n,d])=>`<button type="button" role="switch" data-k="${k}"><span>${n}<small>${d}</small></span><i></i></button>`).join('');
   for(const b of box.children)b.onclick=()=>{store[b.dataset.k]=store[b.dataset.k]===false;save();opts()};
 }
 opts();
@@ -737,15 +740,34 @@ addEventListener('keydown',e=>{
   else if(SHOT[e.code]){e.preventDefault();if(!e.repeat){press(SHOT[e.code]);if(g.charge){g.charge.keys=true;g.charge.code=e.code;if(g.phase==='toss')g.auto=false}}}
 });
 addEventListener('keyup',e=>{if(g.charge&&g.charge.code===e.code)release();if(MAP[e.code])keys[MAP[e.code]]=false});
-addEventListener('blur',()=>{for(const k in keys)keys[k]=false;g.charge=null;if(rep)rep.away=true;pause()});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false;stickOff();g.charge=null;if(rep)rep.away=true;pause()});
 addEventListener('focus',()=>{if(rep)rep.away=false});
 document.addEventListener('visibilitychange',()=>{if(ac)(document.hidden?ac.suspend():ac.resume()).catch(()=>{});if(document.hidden){if(rep)rep.away=true;pause()}});
 let grip=null;
 cv.addEventListener('pointerdown',e=>{if(rep){dev='touch';skipShow();return}if(g.mode!=='play')return;snd.on();g.auto=true;dev='touch';try{cv.setPointerCapture(e.pointerId)}catch(_){}
-  press();if(g.charge)grip={x:e.clientX,y:e.clientY,t:performance.now(),moved:false}});
-cv.addEventListener('pointermove',e=>{if(!grip||!g.charge)return;const dx=e.clientX-grip.x,dy=e.clientY-grip.y;if(Math.hypot(dx,dy)>12)grip.moved=true;g.charge.ax=clamp(dx/Math.min(120,innerWidth*.2),-1,1);g.charge.shot=dy>44?'drop':dy<-44&&g.phase==='toss'?'lob':'drive'});
-cv.addEventListener('pointerup',()=>{if(grip)release(!grip.moved&&performance.now()-grip.t<170&&g.phase==='rally'?'lob':undefined);grip=null});
-cv.addEventListener('pointercancel',()=>{grip=null;g.charge=null});
+  if(grip)return;press();if(g.charge)grip={id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now(),moved:false}});
+cv.addEventListener('pointermove',e=>{if(!grip||e.pointerId!==grip.id||!g.charge)return;const dx=e.clientX-grip.x,dy=e.clientY-grip.y;if(Math.hypot(dx,dy)>12)grip.moved=true;g.charge.ax=clamp(dx/Math.min(120,innerWidth*.2),-1,1);g.charge.shot=dy>44?'drop':dy<-44&&g.phase==='toss'?'lob':'drive'});
+cv.addEventListener('pointerup',e=>{if(!grip||e.pointerId!==grip.id)return;release(!grip.moved&&performance.now()-grip.t<170&&g.phase==='rally'?'lob':undefined);grip=null});
+cv.addEventListener('pointercancel',e=>{if(grip&&e.pointerId===grip.id){grip=null;g.charge=null}});
+
+/* ---------- thumb stick ---------- */
+const THROW=44; // how far the knob travels, in pixels
+let touchy=matchMedia('(pointer: coarse)').matches,stickSeen=false;
+addEventListener('pointerdown',e=>{if(e.pointerType==='touch')touchy=true},true);
+function stickTo(dx,dy){ // knob offset in pixels; a small rest zone in the middle means: stand still
+  const d=Math.hypot(dx,dy),k=d>THROW?THROW/d:1,m=Math.min(1,Math.max(0,d-7)/(THROW-11));stick.x=d?dx/d*m:0;stick.y=d?-dy/d*m:0;$('knob').style.transform=`translate(${dx*k}px,${dy*k}px)`;
+}
+function stickOff(){if(!stick.on&&stick.id===null)return;stick.id=null;stick.on=false;stickTo(0,0);$('base').style.transform='';$('stick').className='';if(g.phase==='rally'&&g.ball.last===OP&&!g.demo)replan(ME)} // back to running by themselves, from where they stand now
+{
+  const z=$('stick');let ox=0,oy=0;
+  z.addEventListener('pointerdown',e=>{
+    if(rep){skipShow();return}if(g.mode!=='play'||stick.id!==null)return;e.preventDefault();snd.on();dev='touch';g.auto=true;stick.id=e.pointerId;stick.on=true;try{z.setPointerCapture(e.pointerId)}catch(_){}
+    const b=z.getBoundingClientRect(),r=$('base').offsetWidth/2,cx=clamp(e.clientX,b.left+r+6,b.right-r),cy=clamp(e.clientY,b.top+r,b.bottom-r-6),hx=b.left+$('base').offsetLeft+r,hy=b.top+$('base').offsetTop+r;
+    ox=cx;oy=cy;$('base').style.transform=`translate(${cx-hx}px,${cy-hy}px)`;z.className='held';stickSeen=true;stickTo(e.clientX-ox,e.clientY-oy)}); // the stick comes to the thumb
+  z.addEventListener('pointermove',e=>{if(e.pointerId===stick.id)stickTo(e.clientX-ox,e.clientY-oy)});
+  for(const n of['pointerup','pointercancel','lostpointercapture'])z.addEventListener(n,e=>{if(e.pointerId===stick.id)stickOff()});
+  z.addEventListener('contextmenu',e=>e.preventDefault());
+}
 
 /* ---------- gamepad (standard mapping: 0 bottom, 1 right, 2 left, 3 top, 7 right trigger, 9 start, 12-15 d-pad) ---------- */
 const PADSHOT={0:'drive',7:'drive',2:'drive',1:'drop',3:'lob'};
@@ -801,5 +823,5 @@ function boot(d){
 // the sign boards are painted with the display face, so wait briefly for it
 const font=document.fonts?Promise.race([document.fonts.load('40px "ZCOOL QingKe HuangYou"','雪夜公开赛'),new Promise(r=>setTimeout(r,2500))]).catch(()=>{}):Promise.resolve();
 font.then(()=>setTimeout(()=>{if(hot&&hot.ready)hot.ready(boot);else boot(hot&&hot.data)},30));
-self.snowTennis={g,tick,press,release,target,contact,begin,FOES,FORMATS,SERVE,award,store,SYN,songJobs,snd,ump,play,setLevel,startShow,skipShow,show:()=>rep}; // handy in the console
+self.snowTennis={g,tick,press,release,target,contact,begin,FOES,FORMATS,SERVE,award,replan,stick,store,SYN,songJobs,snd,ump,play,setLevel,startShow,skipShow,show:()=>rep}; // handy in the console
 }

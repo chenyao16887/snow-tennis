@@ -27,6 +27,11 @@ button:focus-visible{outline:3px solid var(--ball);outline-offset:3px}
 #board .p{background:var(--berry);border-radius:6px;margin:2px 0}
 #tools{position:fixed;right:16px;top:16px;display:flex;gap:8px}
 #tools button{background:var(--night);padding:0 14px;box-shadow:0 4px 0 #071d25}
+#stick{position:fixed;left:0;bottom:0;width:min(46vw,230px);height:clamp(170px,34vh,230px);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#base{position:absolute;left:26px;bottom:34px;width:112px;height:112px;border-radius:50%;background:#0d2f3a80;border:3px solid #f4f7fb8c;opacity:.72;transition:transform .16s ease-out,opacity .16s}
+#knob{position:absolute;left:27px;top:27px;width:52px;height:52px;border-radius:50%;background:#f4f7fbd9;box-shadow:0 4px 0 #071d2580;transition:transform .14s ease-out}
+#stick.held #base{opacity:1;transition:opacity .1s;border-color:var(--ball)}
+#stick.held #knob{background:var(--ball);transition:none}
 #call{position:fixed;left:0;right:0;top:27%;text-align:center;font:clamp(44px,9vw,84px)/1.05 var(--disp);pointer-events:none;color:#fff;text-shadow:0 4px 0 #5e1024;opacity:0;transform:scale(.8)}
 #call.on{opacity:1;transform:none;transition:transform .16s cubic-bezier(.2,1.6,.4,1),opacity .1s}
 #call small{display:block;font-size:.38em;margin-top:8px}
@@ -143,6 +148,7 @@ dt{color:var(--ball)}dd{margin:0}
   <span class="n" id="n1">雪人</span><span class="g" id="g1">0</span><span class="p" id="p1">0</span>
 </div>
 <div id="tools" hidden><button id="mute" type="button">声音开</button><button id="pause" type="button" hidden>暂停</button></div>
+<div id="stick" hidden aria-label="跑位摇杆"><div id="base"><i id="knob"></i></div></div>
 <div id="call" role="status"></div>
 <div id="tag" hidden></div>
 <div id="rp" hidden><b></b><span></span></div>
@@ -164,7 +170,7 @@ dt{color:var(--ball)}dd{margin:0}
   <button class="go" id="start" type="button">上场</button>
   <div class="opts" role="group" aria-label="提示和回放"></div>
   <dl>
-    <dt>鼠标或手指</dt><dd>自动跑位。按住蓄力，左右拖动选落点，松开击球。往下拖变短球，轻点一下挑高球。</dd>
+    <dt>鼠标或手指</dt><dd>自动跑位。按住蓄力，左右拖动选落点，松开击球。往下拖变短球，轻点一下挑高球。触屏左下角有摇杆，按住可以自己跑位，松开就恢复自动。</dd>
     <dt>键盘</dt><dd>方向键跑位。按住空格蓄力，这时左右键改选落点，松开击球。K 放短球，L 挑高球，P 暂停。</dd>
     <dt>手柄</dt><dd>左摇杆跑位。按住 A 蓄力，这时摇杆改选落点，松开击球。B 放短球，Y 挑高球，Start 暂停。<span id="padmsg" role="status"></span></dd>
     <dt>发球</dt><dd>平击最快，失误也最多。侧旋往左拐、弹得低，能把人拉出场外。上旋最保险，落地后往右高高跳起，适合二发。键盘和手柄用 K、B 发侧旋，L、Y 发上旋；鼠标或手指抛球后往下拖是侧旋，往上拖是上旋。</dd>
