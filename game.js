@@ -531,12 +531,12 @@ function songJobs(sr,done){
   const ring=(t,f,amp,tau,pan,soft)=>{ // one decaying partial, by recurrence: cheap enough for a phone
     if(f>sr*.45)return;const w=6.28318*f/sr,d=Math.exp(-1/(tau*sr)),a=2*Math.cos(w)*d,b=-d*d,n=Math.min(N,tau*6*sr|0),r=soft*sr,l=amp*Math.cos((pan+1)*.7854),k=amp*Math.sin((pan+1)*.7854);let y1=0,y2=-Math.sin(w)/d,i=(Math.round(t*sr)%N+N)%N;
     for(let j=0;j<n;j++){const y=a*y1+b*y2;y2=y1;y1=y;const e=j<r?y*j/r:y;L[i]+=e*l;R[i]+=e*k;if(++i===N)i=0}};
-  const box=(t,n,v,pan)=>{const f=Hz(n);ring(t,f,v,1.15,pan,.006);ring(t,f*2.003,v*.2,.5,pan,.004);ring(t,f*3.98,v*.07,.18,pan,.003)};
+  const box=(t,n,v,pan)=>{const f=Hz(n);ring(t,f,v,1.25,pan,.005);ring(t,f*2.003,v*.3,.6,pan,.004);ring(t,f*3.98,v*.1,.2,pan,.003)};
   const harp=(t,n,v,pan)=>{const f=Hz(n);ring(t,f,v,.95,pan,.012);ring(t,f*2.001,v*.22,.45,pan,.01);ring(t,f*3.003,v*.06,.22,pan,.008)};
   const pad=(t,len,n,v,pan)=>{const f=Hz(n),n0=Math.round(t*sr),A=1.3*sr,Z=1.7*sr,M=(len*sr|0)+Z|0;for(const[det,p]of[[-.0016,pan-.35],[.0019,pan+.35]]){const w=6.28318*f*(1+det)/sr,c=2*Math.cos(w);let y1=0,y2=-Math.sin(w);const l=v*Math.cos((p+1)*.7854),r=v*Math.sin((p+1)*.7854);let i=(n0%N+N)%N;for(let j=0;j<M;j++){const y=c*y1-y2;y2=y1;y1=y;const e=j<A?.5-.5*Math.cos(j/A*3.14159):j>M-Z?.5+.5*Math.cos((j-M+Z)/Z*3.14159):1;L[i]+=y*l*e;R[i]+=y*r*e;if(++i===N)i=0}}};
   let s=7;const rand=()=>(s=(s*16807)%2147483647)/2147483647,at=(bar,b)=>(bar*3+b)*beat+(rand()-.5)*.018; // hands are never exact, but the same each time
-  SONG.bars.forEach((c,b)=>{jobs.push(()=>{harp(at(b,0),c[0]+(c[0]<36?12:0),.15,-.15);[[1,1],[1.5,2],[2,3],[2.5,2]].forEach(([p,i])=>{if(p!==2.5||b%2)harp(at(b,p),c[i],.062+rand()*.02,-.3+i*.2)})});for(const n of c.slice(1))jobs.push(()=>pad(b*3*beat-.5,3*beat,n,.02,(n%3-1)*.4))});
-  for(let k=0;k<SONG.tune.length;k+=3)jobs.push(()=>{for(const[b,p,n]of SONG.tune.slice(k,k+3))box(at(b,p),n,.1+rand()*.035,.12+(n-80)*.03)});
+  SONG.bars.forEach((c,b)=>{jobs.push(()=>{harp(at(b,0),c[0]+(c[0]<36?12:0),.085,-.15);harp(at(b,0),c[0]+(c[0]<36?24:12),.05,-.1);[[1,1],[1.5,2],[2,3],[2.5,2]].forEach(([p,i])=>{if(p!==2.5||b%2)harp(at(b,p),c[i],.074+rand()*.02,-.3+i*.2)})});for(const n of c.slice(1))jobs.push(()=>pad(b*3*beat-.5,3*beat,n,.02,(n%3-1)*.4))});
+  for(let k=0;k<SONG.tune.length;k+=3)jobs.push(()=>{for(const[b,p,n]of SONG.tune.slice(k,k+3))box(at(b,p),n,.135+rand()*.04,.12+(n-80)*.03)});
   // a wide, dark room: four feedback echoes a side, warmed up on the last seconds so that the tail also runs across the seam
   const D=[.0437,.0511,.0593,.0677],mk=k=>D.map(d=>({b:new Float32Array((d*k*sr)|0),i:0,lp:0})),cL=mk(1),cR=mk(1.07),wet=(cs,x)=>{let o=0;for(const c of cs){const y=c.b[c.i];c.lp+=(y-c.lp)*.34;c.b[c.i]=x+c.lp*.8;if(++c.i===c.b.length)c.i=0;o+=y}return o*.11};
   const oL=new Float32Array(N),oR=new Float32Array(N),W=Math.round(3*sr),B=Math.round(sr*.8);for(let p=-W;p<N;p+=B)jobs.push(()=>{for(let i=p;i<Math.min(N,p+B);i++){const j=i<0?i+N:i,x=(L[j]+R[j])*.5,a=wet(cL,x),b=wet(cR,x);if(i>=0){oL[j]=L[j]+a;oR[j]=R[j]+b}}});
@@ -574,13 +574,13 @@ function scoreCall(server){
 function gamesCall(){
   if(g.ended!==undefined)return g.F.id==='quick'?'Game, and match.':'Game, set and match.';const N=['love','one','two','three','four','five','six'],a=Math.max(...g.games),b=Math.min(...g.games);
   return'Game. '+(g.tb?N[a]+' all. Tiebreak.':a===b?N[a]+(a>1?' games all.':' game all.'):`${N[a]} game${a>1?'s':''} to ${N[b]}.`)}
-const MUSIC=.12; // the music's level at its loudest; a full hit peaks near .5
+const MUSIC=.42; // the music's level at its loudest; a full hit peaks near .5
 const snd={
   out:null,wet:null,bank:{},real:{},last:{},
   tune:null,low:0,lowBy:1,want:-1, // the music: its volume knob, and until when (and how far) it steps back for something else
   duck(to,secs){if(!ac)return;const t=ac.currentTime+secs;if(ac.currentTime>=this.low||to<=this.lowBy)this.lowBy=to;if(t>this.low)this.low=t},
   mix(){ // called every frame: quieter in rallies and pauses, quieter still under a hit, a call or the crowd
-    if(!ac||!this.tune)return;const t=ac.currentTime,base=store.mute||store.music===false?0:g.mode==='play'&&!g.demo?g.phase==='rally'?.6:.8:g.mode==='replay'?.5:g.mode==='pause'?.45:1,v=base*(t<this.low?this.lowBy:1);
+    if(!ac||!this.tune)return;const t=ac.currentTime,base=store.mute||store.music===false?0:g.mode==='play'&&!g.demo?g.phase==='rally'?.72:.88:g.mode==='replay'?.6:g.mode==='pause'?.6:1,v=base*(t<this.low?this.lowBy:1);
     if(v!==this.want){this.tune.gain.setTargetAtTime(v*MUSIC,t,v<this.want?.05:.7);this.want=v}},
   load(){if(ac)for(const k in tape)if(tape[k]){const b=tape[k];tape[k]=null;ac.decodeAudioData(b).then(d=>this.real[k]=d).catch(()=>{})}},
   /* a take of this kind, never the same one twice running */
@@ -606,7 +606,7 @@ const snd={
     if(dur)s.start(t,off,hold?Math.min(dur,(hold+fade)*r+.02):dur);else s.start(t);
   },
   hit(clean,w){ // reads the stroke that has just been played
-    if(!this.ok())return;this.duck(.5,.28);const a=A(w),b=g.ball,v=clamp((Math.hypot(b.vx,b.vy,b.vz)*3.6-45)/95,0,1),p=Math.round(v*3)/3,k=a.over?'smash':a.kind==='slice'||a.kind==='volley'?a.kind:'drive',c=w===ME?(clean?1:.35):(a.stretch>.45?.5:1);
+    if(!this.ok())return;this.duck(.55,.22);const a=A(w),b=g.ball,v=clamp((Math.hypot(b.vx,b.vy,b.vz)*3.6-45)/95,0,1),p=Math.round(v*3)/3,k=a.over?'smash':a.kind==='slice'||a.kind==='volley'?a.kind:'drive',c=w===ME?(clean?1:.35):(a.stretch>.45?.5:1);
     const vol=(.5+.5*v)*(k==='slice'?.7:1),far=clamp((b.z+13)/26,0,1),T=this.take(k==='smash'||k==='drive'&&v>.58?'big':'mid');
     if(T){const j=.97+Math.random()*.06; // a soft shot is duller, a slice slower and softer, a volley shorter, an off-centre hit dead and low
       this.put(T.buf,vol*.95,{...T,x:b.x,far,wet:.12+.12*v,rate:j*(c<1?.84:k==='slice'?.93:k==='volley'?1.05:.98+.05*v),lp:c<1?1500:k==='slice'?4200:5500+13000*v,...(k==='volley'?{hold:.07,fade:.07}:{})});return}

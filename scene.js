@@ -69,6 +69,7 @@ function ground(){
   for(let j=0;j<=m;j++)for(let i=0;i<=n;i++){const u=i/n*2-1,v=j/m*2-1,x=Math.sign(u)*(Math.abs(u)*32+Math.pow(Math.abs(u),3)*85),z=Math.sign(v)*(Math.abs(v)*38+Math.pow(Math.abs(v),3)*62)-14;pos.push(x,land(x,z),z);uv.push(x*.12,z*.12)}
   for(let j=0;j<m;j++)for(let i=0;i<n;i++){const a=j*(n+1)+i;idx.push(a,a+n+1,a+1,a+1,a+n+1,a+n+2)}
   const q=new T.BufferGeometry();q.setAttribute('position',new T.Float32BufferAttribute(pos,3));q.setAttribute('uv',new T.Float32BufferAttribute(uv,2));q.setIndex(idx);q.computeVertexNormals();
+  {const p=q.attributes.position;for(let i=0;i<p.count;i++)if(Math.abs(p.getX(i))<8.3&&Math.abs(p.getZ(i))<16.3)p.setY(i,p.getY(i)-.45);q.computeVertexNormals()} // the snow under the court is never seen: well below it, so that no phone can confuse the two
   add(scene,q,snowMat(),0,0,0,false);
   const pts=[];for(let i=0;i<72;i++){const a=i/72*Math.PI*2,c=Math.cos(a),s=Math.sin(a),k=Math.pow(Math.pow(Math.abs(c),8)+Math.pow(Math.abs(s),8),-1/8);pts.push(V(c*k*8.75,-.05,s*k*16.7))}
   const t=new T.TubeGeometry(new T.CatmullRomCurve3(pts,true),500,.62,14,true),p=t.attributes.position,nn=t.attributes.normal;
@@ -434,28 +435,29 @@ const FINAL={uniforms:{tDiffuse:{value:null},t:{value:0},o:{value:new T.Vector3(
 /* The scenery is heavy, so it is rendered once per camera position into a wide plate with depth.
    A camera that only turns and zooms can be served from that plate exactly: each pixel looks up the plate along its own ray. */
 let still=[],quad;const plates={live:null,shot:null};let onAir='live';
+const NEAR={live:5,shot:.8}; // nothing is ever closer than this to either camera; the further out, the finer the depth at the court
 function plateMake(slot,eye,quat,hx,hy,w,h){ // hx, hy: tangents of the half angles covered
   const old=plates[slot];if(old&&(old.rt.width!==w||old.rt.height!==h)){old.rt.depthTexture.dispose();old.rt.dispose();plates[slot]=null}
   const p=plates[slot]||(plates[slot]={rt:new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,depthTexture:new T.DepthTexture(w,h,T.UnsignedIntType)}),q:new T.Quaternion(),t:new T.Vector2()});
-  const c=new T.PerspectiveCamera(2*Math.atan(hy)*180/Math.PI,hx/hy,cam.near,cam.far);c.position.copy(eye);c.quaternion.copy(quat);c.updateMatrixWorld(true);p.q.copy(quat);p.t.set(hx,hy);
+  const c=new T.PerspectiveCamera(2*Math.atan(hy)*180/Math.PI,hx/hy,NEAR[slot],cam.far);p.n=NEAR[slot];c.position.copy(eye);c.quaternion.copy(quat);c.updateMatrixWorld(true);p.q.copy(quat);p.t.set(hx,hy);
   const rest=scene.children.filter(o=>!still.includes(o)&&!o.isLight&&!(o.isObject3D&&o.type==='Object3D')&&o.visible);
   rest.forEach(o=>o.visible=false);still.forEach(o=>o.visible=true);const bg=ren.getClearColor(new T.Color()),ba=ren.getClearAlpha();
   ren.setClearColor('#141a38',0);ren.shadowMap.needsUpdate=true;ren.setRenderTarget(p.rt);ren.clear();ren.render(scene,c);ren.setRenderTarget(null);ren.setClearColor(bg,ba);
   rest.forEach(o=>o.visible=true);still.forEach(o=>o.visible=false);
 }
 function quadMake(){
-  quad=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({depthFunc:T.AlwaysDepth,blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,uniforms:{c:{value:null},d:{value:null},px:{value:new T.Vector2()},m:{value:new T.Matrix3()},tc:{value:new T.Vector2()},tp:{value:new T.Vector2()},nf:{value:new T.Vector2(.5,600)}},vertexShader:'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
+  quad=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({depthFunc:T.AlwaysDepth,blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,uniforms:{c:{value:null},d:{value:null},px:{value:new T.Vector2()},m:{value:new T.Matrix3()},tc:{value:new T.Vector2()},tp:{value:new T.Vector2()},nf:{value:new T.Vector2(.5,600)},np:{value:.5}},vertexShader:'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader:`varying vec2 u;uniform highp sampler2D c,d; // without highp, phones read the depth so coarsely that the snow shows through the court
-    uniform vec2 px,tc,tp,nf;uniform mat3 m;
+    uniform vec2 px,tc,tp,nf;uniform float np;uniform mat3 m;
     void main(){vec3 r=m*vec3((u*2.-1.)*tc,-1.);if(r.z>=-.01)discard;vec2 v=r.xy/(-r.z*tp)*.5+.5;if(v.x<0.||v.x>1.||v.y<0.||v.y>1.)discard;
     float a=0.;vec3 k=vec3(0.);for(int i=0;i<4;i++){vec2 o=v+(vec2(mod(float(i),2.),floor(float(i)/2.))-.5)*px;float s=step(texture2D(d,o).r,.9998);a+=s*.25;k+=texture2D(c,o).rgb*.25;}if(a<=0.)discard;
-    float z=texture2D(d,v).r*2.-1.,n=nf.x,f=nf.y,t=2.*n*f/(f+n-z*(f-n))/-r.z;gl_FragDepth=clamp(((f+n-2.*f*n/t)/(f-n))*.5+.5,0.,1.);gl_FragColor=vec4(k/a,a);}`}));
+    float z=texture2D(d,v).r*2.-1.,n=nf.x,f=nf.y,t=2.*np*f/(f+np-z*(f-np))/-r.z;gl_FragDepth=clamp(((f+n-2.*f*n/t)/(f-n))*.5+.5,0.,1.);gl_FragColor=vec4(k/a,a);}`}));
   quad.frustumCulled=false;quad.renderOrder=-50;scene.add(quad);
 }
 const Q1=new T.Quaternion(),M4=new T.Matrix4();
 function quadAim(){ // point the plate lookup along the camera's present direction
   const p=plates[onAir],u=quad.material.uniforms,t=Math.tan(cam.fov*Math.PI/360);u.c.value=p.rt.texture;u.d.value=p.rt.depthTexture;u.px.value.set(1/p.rt.width,1/p.rt.height);
-  u.tc.value.set(t*cam.aspect,t);u.tp.value.copy(p.t);u.m.value.setFromMatrix4(M4.makeRotationFromQuaternion(Q1.copy(p.q).invert().multiply(cam.quaternion)));
+  u.nf.value.set(cam.near,cam.far);u.np.value=p.n;u.tc.value.set(t*cam.aspect,t);u.tp.value.copy(p.t);u.m.value.setFromMatrix4(M4.makeRotationFromQuaternion(Q1.copy(p.q).invert().multiply(cam.quaternion)));
 }
 
 /* ---------- public ---------- */
@@ -552,7 +554,7 @@ function live(dt){
   const b=g.ball,on=g.phase==='rally',won=g.phase==='point'&&g.me.cheer+g.op.cheer>0?(g.me.cheer>0?g.me:g.op):null,m=calm||g.demo?0:mix(1,.3,B.k),a=1-Math.exp(-dt*(on?2.1:1.5));
   const x=won?won.x*.4:on?g.me.x*.17+b.x*.1:g.me.x*.08,y=on?clamp((b.y-2)*.11,0,.55):0,z=won?.93:on?1-.035*clamp(g.rally/6,0,1):1;
   pan.x+=(clamp(x,-1.35,1.35)*m-pan.x)*a;pan.y+=(y*m-pan.y)*a;pan.z+=((m?z:1)-pan.z)*a*.7;
-  cam.aspect=W/H;cam.fov=B.fov*pan.z;cam.position.copy(B.eye);cam.lookAt(LK.copy(B.look).add(D0.set(pan.x,pan.y,0)));cam.updateProjectionMatrix();cam.updateMatrixWorld(true);
+  cam.near=NEAR.live;cam.aspect=W/H;cam.fov=B.fov*pan.z;cam.position.copy(B.eye);cam.lookAt(LK.copy(B.look).add(D0.set(pan.x,pan.y,0)));cam.updateProjectionMatrix();cam.updateMatrixWorld(true);
 }
 const D0=V();
 /* a replay position: eye plus every point the camera will have to look at; the plate is made just wide enough for them */
@@ -568,7 +570,7 @@ function shot(eye,pts){
 function shotPlate(){const k=Math.min(1.5,4096/Math.max(PW,PH));plateMake('shot',R0.eye,R0.q,R0.hx,R0.hy,Math.round(PW*k),Math.round(PH*k))}
 function track(p,fov,dt){ // follow a point, with an operator's lag
   const k=R0.snap?1:1-Math.exp(-dt*7),q=R0.snap?1:1-Math.exp(-dt*3.2);R0.snap=false;R0.at.lerp(D0.set(p.x,p.y,-p.z),k);R0.fov+=(fov-R0.fov)*q;
-  cam.aspect=W/H;cam.fov=clamp(R0.fov*(W<H?1.25:1),14,48);cam.position.copy(R0.eye);cam.lookAt(R0.at);cam.updateProjectionMatrix();cam.updateMatrixWorld(true);
+  cam.near=NEAR.shot;cam.aspect=W/H;cam.fov=clamp(R0.fov*(W<H?1.25:1),14,48);cam.position.copy(R0.eye);cam.lookAt(R0.at);cam.updateProjectionMatrix();cam.updateMatrixWorld(true);
 }
 /* ---------- hawk-eye: a clean model court, only the ball, its path and the mark ---------- */
 function hawkMake(){
