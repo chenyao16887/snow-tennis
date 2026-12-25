@@ -322,7 +322,7 @@ function hint(){
   let s='';
   if(g.mode==='play'&&!g.demo){
     const k=dev==='pad'?' A 键':g.auto?'':'空格',aim=dev==='pad'?'左摇杆选落点':g.auto?'左右拖动选落点':'左右键选落点';
-    if(g.phase==='ready'&&g.server===ME)s=(g.fault?'二发：':'')+`按住${k}抛球，最高点松开。${dev==='pad'?'B 侧旋，Y 上旋':g.auto?'下拖侧旋，上拖上旋':'K 侧旋，L 上旋'}`;
+    if(g.phase==='ready'&&g.server===ME)s=(g.fault?'二发：':'')+`按住${k}抛球，最高点松开。${dev==='pad'?'B 侧旋，Y 上旋':g.auto?'下拖侧旋，上拖上旋':'C 侧旋，V 上旋'}`;
     else if(g.phase==='toss'&&g.charge)s=SERVE[g.charge.shot].name+'发球：'+aim+'，光圈最小时松开';
     else if(touchy&&!stickSeen&&store.stick!==false&&dev==='touch'&&g.server===OP&&g.phase==='ready')s='按住左下角的摇杆可以自己跑位，松开就自动跑';
     else if(g.phase==='rally'&&g.first&&g.ball.last===OP)s=`按住${k}蓄力，${aim}，光圈最小时松开`;
@@ -735,7 +735,7 @@ function finish(w){
 }
 $('start').onclick=()=>play();$('resume').onclick=resume;$('quit').onclick=$('next').onclick=menu;$('pause').onclick=pause;
 const muted=()=>$('mute').textContent=store.mute?'声音关':'声音开';muted();$('mute').onclick=()=>{store.mute=!store.mute;save();muted();snd.on();if(store.mute)ump.hush();$('mute').blur()};
-const MAP={ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r',ArrowUp:'u',KeyW:'u',ArrowDown:'d',KeyS:'d'},SHOT={Space:'drive',KeyJ:'drive',KeyK:'drop',KeyL:'lob'};
+const MAP={ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r',ArrowUp:'u',KeyW:'u',ArrowDown:'d',KeyS:'d'},SHOT={Space:'drive',KeyJ:'drive',KeyC:'drop',KeyV:'lob'};
 addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey||e.altKey)return;
   if(e.code==='KeyM'){$('mute').click();return}
